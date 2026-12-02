@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FILMÉO+ Signature</title>
+<style>
+:root{color-scheme:dark;--bg:#090b12;--panel:#151927;--line:#293149;--accent:#8b7cff;--muted:#aab1c5}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#202044 0,#090b12 55%);color:#f5f6ff;font:16px system-ui,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:1050px;margin:auto;padding:32px 18px 60px}header{text-align:center;padding:25px 0 30px}h1{font-size:clamp(2rem,6vw,3.6rem);margin:0;letter-spacing:-.05em}h1 span{color:var(--accent)}header p{color:var(--muted);margin:10px 0}
+.panel{background:#151927eF;border:1px solid var(--line);border-radius:20px;padding:22px;margin:18px 0;box-shadow:0 15px 50px #0005}.upload{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between}.upload label,.btn{display:inline-flex;align-items:center;justify-content:center;background:var(--accent);color:white;border:0;border-radius:12px;padding:12px 18px;font-weight:700;cursor:pointer}.upload input{position:absolute;width:1px;height:1px;opacity:0}.muted{color:var(--muted);font-size:.92rem}.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:16px}.video{background:#0c101b;border:1px solid var(--line);border-radius:15px;overflow:hidden}.video video{display:block;width:100%;max-height:230px;background:#000}.meta{padding:12px}.name{font-weight:650;overflow-wrap:anywhere}.details{color:var(--muted);font-size:.82rem;margin:5px 0 12px}.delete{background:#3a2030;color:#ffd9e1;border:1px solid #784054;border-radius:9px;padding:8px 12px;cursor:pointer}.empty{text-align:center;padding:32px;color:var(--muted);border:1px dashed #3a4258;border-radius:14px}.notice{line-height:1.5}.notice strong{color:#fff}.footer{color:var(--muted);font-size:.82rem;text-align:center;margin-top:30px}
+</style>
+</head>
+<body><main>
+<header><h1>FILMÉO<span>+</span> Signature</h1><p>Ta bibliothèque vidéo personnelle</p></header>
+<section class="panel notice"><strong>Ton espace privé sur cet appareil.</strong><br>Les vidéos restent dans le stockage de ce navigateur : elles ne sont pas envoyées sur un serveur et aucun autre visiteur de cette page ne peut les voir. Tu peux en ajouter autant que le stockage disponible le permet et les supprimer toi-même quand tu veux. <strong>Aucune suppression automatique.</strong></section>
+<section class="panel"><div class="upload"><div><h2 style="margin:0 0 5px">Ajouter des vidéos</h2><div class="muted">Sélectionne une ou plusieurs vidéos depuis ton appareil.</div></div><label for="files">＋ Choisir des vidéos</label><input id="files" type="file" accept="video/*" multiple></div><p id="status" class="muted" aria-live="polite"></p></section>
+<section class="panel"><h2 style="margin-top:0">Ma bibliothèque</h2><div id="list" class="empty">Aucune vidéo pour le moment. Ajoute tes premières vidéos ci-dessus.</div></section>
+<p class="footer">FILMÉO+ Signature · Stockage local sur cet appareil</p>
+</main>
+<script>
+const DB_NAME='filmeo-signature-local', STORE='videos';let db;
+const list=document.getElementById('list'), input=document.getElementById('files'), status=document.getElementById('status');
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+function request(req){return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+async function allVideos(){return request(db.transaction(STORE,'readonly').objectStore(STORE).getAll())}
+function prettySize(n){if(n<1024**2)return (n/1024).toFixed(0)+' Ko';return (n/1024**2).toFixed(1)+' Mo'}
+async function render(){const videos=await allVideos();list.className=videos.length?'grid':'empty';list.innerHTML='';if(!videos.length){list.textContent='Aucune vidéo pour le moment. Ajoute tes premières vidéos ci-dessus.';return}for(const item of videos){const card=document.createElement('article');card.className='video';const player=document.createElement('video');player.controls=true;player.preload='metadata';const url=URL.createObjectURL(item.blob);player.src=url;player.addEventListener('emptied',()=>URL.revokeObjectURL(url),{once:true});const meta=document.createElement('div');meta.className='meta';const name=document.createElement('div');name.className='name';name.textContent=item.name;const details=document.createElement('div');details.className='details';details.textContent=prettySize(item.size)+' · '+new Date(item.added).toLocaleDateString('fr-FR');const del=document.createElement('button');del.className='delete';del.textContent='Supprimer cette vidéo';del.addEventListener('click',async()=>{if(!confirm('Supprimer « '+item.name+' » de ta bibliothèque sur cet appareil ?'))return;await request(db.transaction(STORE,'readwrite').objectStore(STORE).delete(item.id));render()});meta.append(name,details,del);card.append(player,meta);list.append(card)}}
+input.addEventListener('change',async()=>{const files=[...input.files].filter(f=>f.type.startsWith('video/'));if(!files.length){status.textContent='Choisis au moins un fichier vidéo.';return}status.textContent='Ajout en cours…';for(const file of files){try{await request(db.transaction(STORE,'readwrite').objectStore(STORE).add({name:file.name,size:file.size,added:Date.now(),blob:file}))}catch(e){status.textContent='Le stockage du navigateur est peut-être plein. Certaines vidéos n’ont pas pu être ajoutées.';break}}if(!status.textContent.startsWith('Le stockage'))status.textContent=files.length+' vidéo(s) traitée(s).';input.value='';await render()});
+(async()=>{try{db=await openDB();await render()}catch(e){list.textContent='Le stockage local n’est pas disponible dans ce navigateur. Essaie avec un navigateur récent.'}})();
+</script></body></html>
